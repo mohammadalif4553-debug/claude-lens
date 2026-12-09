@@ -409,5 +409,4 @@ final class HandGestureDetector: @unchecked Sendable {
     }
     return (best, bestAlong)
   }
-  }
 }
