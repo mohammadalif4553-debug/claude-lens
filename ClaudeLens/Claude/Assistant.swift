@@ -32,7 +32,7 @@ final class Assistant {
   }
 
   @ObservationIgnored private let glasses: GlassesController
-  @ObservationIgnored private let claude = ClaudeClient()
+  @ObservationIgnored private let claude = Brain()
   @ObservationIgnored private let speech = SpeechIO()
   @ObservationIgnored private var liveTask: Task<Void, Never>?
   let translator = LiveTranslator()

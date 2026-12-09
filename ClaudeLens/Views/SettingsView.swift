@@ -14,9 +14,9 @@ struct SettingsView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
         } header: {
-          Text("Anthropic API key")
+          Text("Anthropic API key (optional)")
         } footer: {
-          Text("Create one at console.anthropic.com under API Keys. It's stored in your iPhone's Keychain.")
+          Text("Leave empty to use the free on-device model (needs Apple Intelligence). With a key, answers come from Claude. Stored in your Keychain.")
         }
 
         Section("Claude") {

@@ -44,7 +44,7 @@ final class LiveTranslator {
   @ObservationIgnored private var lastChangeTime = Date()
   /// Normalized texts already translated, so confirmed segments don't repeat.
   @ObservationIgnored private var handled: [String] = []
-  @ObservationIgnored private let claude = ClaudeClient()
+  @ObservationIgnored private let claude = Brain()
   @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
   @ObservationIgnored private var queue: [String] = []
   @ObservationIgnored private var translating = false

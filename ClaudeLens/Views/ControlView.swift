@@ -14,10 +14,11 @@ struct ControlView: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          if settings.apiKey.isEmpty {
-            Button("Add your Anthropic API key to get started") { showSettings = true }
-              .buttonStyle(.borderedProminent)
-          }
+          Text(settings.apiKey.isEmpty
+            ? "Free mode: answers come from Apple's on-device model. Add a Claude API key in Settings for smarter answers."
+            : "Claude mode: answers come from Claude.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
 
           preview
 
