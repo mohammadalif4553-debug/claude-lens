@@ -59,6 +59,20 @@ struct ControlView: View {
             .tint(assistant.isLive ? .red : .accentColor)
           }
 
+          Button {
+            if assistant.translator.isOn { assistant.stopTranslate() } else { assistant.startTranslate() }
+          } label: {
+            Label(assistant.translator.isOn ? "Stop translating" : "Translate (any language → English)",
+                  systemImage: "character.bubble")
+              .frame(maxWidth: .infinity)
+          }
+          .buttonStyle(.bordered)
+          .tint(assistant.translator.isOn ? .red : .accentColor)
+
+          if assistant.translator.status != .off {
+            TranslatorPanel(translator: assistant.translator)
+          }
+
           if !assistant.lastHeard.isEmpty {
             labeled("You said", assistant.lastHeard)
           }
@@ -178,5 +192,36 @@ struct ControlView: View {
       Text(title).font(.caption).foregroundStyle(.secondary)
       Text(text)
     }
+  }
+}
+
+
+struct TranslatorPanel: View {
+  var translator: LiveTranslator
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      switch translator.status {
+      case .loadingModel(let note):
+        HStack { ProgressView(); Text(note).font(.footnote) }
+      case .failed(let message):
+        Text(message).font(.footnote).foregroundStyle(.red)
+      case .listening:
+        Text(translator.heardText.isEmpty ? "Listening…" : translator.heardText)
+          .font(.callout).foregroundStyle(.secondary)
+      case .off:
+        EmptyView()
+      }
+      ForEach(translator.lines) { line in
+        VStack(alignment: .leading, spacing: 2) {
+          Text(line.english).font(.body.weight(.medium))
+          Text("\(line.language): \(line.original)").font(.caption).foregroundStyle(.secondary)
+          Text(String(format: "%@ · %.1f s", line.engine, line.latency)).font(.caption2).foregroundStyle(.tertiary)
+        }
+      }
+    }
+    .padding()
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
   }
 }

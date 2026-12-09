@@ -34,6 +34,7 @@ final class Assistant {
   @ObservationIgnored private let claude = ClaudeClient()
   @ObservationIgnored private let speech = SpeechIO()
   @ObservationIgnored private var liveTask: Task<Void, Never>?
+  let translator = LiveTranslator()
 
   private let quickLookPrompt = """
     You are Claude, speaking through the user's smart glasses. The image is what they are \
@@ -69,6 +70,7 @@ final class Assistant {
   func handle(_ trigger: GlassesTrigger) {
     switch trigger {
     case .gesture(.spread), .captureButton(.shortPress), .touchpadTap:
+      if translator.isOn { return }
       addLog("Quick look (\(Self.name(trigger)))")
       if isLive {
         liveLookNow()
@@ -76,6 +78,11 @@ final class Assistant {
         quickLook()
       }
     case .gesture(.doubleTap), .captureButton(.hold), .captureButton(.doublePress):
+      if translator.isOn {
+        addLog("Translate mode off (\(Self.name(trigger)))")
+        stopTranslate()
+        return
+      }
       addLog("Live session toggle (\(Self.name(trigger)))")
       toggleLive()
     }
@@ -176,6 +183,10 @@ final class Assistant {
       return
     }
     lastHeard = text
+    if ["translate mode", "translation mode", "start translating", "translate for me"].contains(where: { lowered.contains($0) }) {
+      startTranslate()
+      return
+    }
     ask(text, frames: glasses.recentFrames(count: 2))
   }
 
@@ -212,6 +223,32 @@ final class Assistant {
       }
       self.listenNext()
     }
+  }
+
+  // MARK: - Translate mode
+
+  func startTranslate() {
+    if isLive {
+      liveTask?.cancel()
+      liveTask = nil
+      speech.stopListening()
+      speech.stopSpeaking()
+      mode = .idle
+    }
+    guard !translator.isOn else { return }
+    addLog("Translate mode on")
+    Earcon.play(.start)
+    Task {
+      await speech.speak("Translate mode on.")
+      translator.start()
+    }
+  }
+
+  func stopTranslate() {
+    guard translator.isOn else { return }
+    translator.stop()
+    Earcon.play(.stop)
+    Task { await speech.speak("Translate mode off.") }
   }
 
   // MARK: - Helpers
