@@ -6,6 +6,8 @@ Call Claude from Ray-Ban Meta glasses with a hand gesture instead of "Hey Meta".
 | --- | --- |
 | **Five-finger spread**: fingertips bunched together, then open wide | **Quick look**: takes a photo with the glasses and Claude says what you're looking at |
 | **Double tap**: thumb taps index finger twice, other fingers apart | **Live session** on/off: talk normally; each time you speak, Claude also sees the latest camera frames |
+| **Thumb glide**: thumb slides along the side of the index finger twice, staying in contact | **Translate mode** on/off: any non-English speech you hear is spoken back in English |
+| **Point with your index finger, hold ~1 second** (other fingers curled) | **Solve**: answers the question you're pointing at (or every question in view) (math, English, any subject) and speaks the answers with brief steps, or checks your written answer and says where it went wrong |
 | Capture button press / hold *(optional, see below)* | Quick look / live session |
 
 Say "end session" to stop a live session by voice.

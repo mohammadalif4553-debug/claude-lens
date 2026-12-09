@@ -37,6 +37,14 @@ final class AppSettings {
   var useGlassesButtons: Bool {
     didSet { UserDefaults.standard.set(useGlassesButtons, forKey: "useGlassesButtons") }
   }
+  /// Claude model used for live translation (fastest by default).
+  var translationModel: String {
+    didSet { UserDefaults.standard.set(translationModel, forKey: "translationModel") }
+  }
+  /// WhisperKit model name; empty = the recommended model for this iPhone.
+  var whisperModel: String {
+    didSet { UserDefaults.standard.set(whisperModel, forKey: "whisperModel") }
+  }
   var showGestureDebug: Bool {
     didSet { UserDefaults.standard.set(showGestureDebug, forKey: "showGestureDebug") }
   }
@@ -49,6 +57,8 @@ final class AppSettings {
     liveFrameInterval = d.object(forKey: "liveFrameInterval") as? Double ?? 1.0
     gestureSensitivity = d.object(forKey: "gestureSensitivity") as? Double ?? 0.5
     useGlassesButtons = d.bool(forKey: "useGlassesButtons")
+    translationModel = d.string(forKey: "translationModel") ?? "claude-haiku-5-5"
+    whisperModel = d.string(forKey: "whisperModel") ?? ""
     showGestureDebug = d.object(forKey: "showGestureDebug") as? Bool ?? true
   }
 

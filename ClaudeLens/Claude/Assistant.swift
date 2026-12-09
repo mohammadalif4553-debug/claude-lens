@@ -10,6 +10,7 @@ final class Assistant {
   enum Mode: Equatable {
     case idle
     case lookingQuick
+    case solving
     case live(LivePhase)
   }
 
@@ -34,6 +35,7 @@ final class Assistant {
   @ObservationIgnored private let claude = ClaudeClient()
   @ObservationIgnored private let speech = SpeechIO()
   @ObservationIgnored private var liveTask: Task<Void, Never>?
+  let translator = LiveTranslator()
 
   private let quickLookPrompt = """
     You are Claude, speaking through the user's smart glasses. The image is what they are \
@@ -69,6 +71,7 @@ final class Assistant {
   func handle(_ trigger: GlassesTrigger) {
     switch trigger {
     case .gesture(.spread), .captureButton(.shortPress), .touchpadTap:
+      if translator.isOn { return }
       addLog("Quick look (\(Self.name(trigger)))")
       if isLive {
         liveLookNow()
@@ -76,8 +79,20 @@ final class Assistant {
         quickLook()
       }
     case .gesture(.doubleTap), .captureButton(.hold), .captureButton(.doublePress):
+      if translator.isOn {
+        addLog("Translate mode off (\(Self.name(trigger)))")
+        stopTranslate()
+        return
+      }
       addLog("Live session toggle (\(Self.name(trigger)))")
       toggleLive()
+    case .gesture(.pointHold):
+      if translator.isOn { return }
+      addLog("Solve (pointing)")
+      solve()
+    case .gesture(.doubleGlide):
+      addLog("Translate toggle (thumb glide)")
+      if translator.isOn { stopTranslate() } else { startTranslate() }
     }
   }
 
@@ -85,6 +100,8 @@ final class Assistant {
     switch t {
     case .gesture(.spread): return "spread"
     case .gesture(.doubleTap): return "double tap"
+    case .gesture(.doubleGlide): return "thumb glide"
+    case .gesture(.pointHold): return "pointing"
     case .captureButton(let p): return "capture button \(p)"
     case .touchpadTap: return "touchpad"
     }
@@ -106,6 +123,48 @@ final class Assistant {
       do {
         let reply = try await claude.send(
           text: "What am I looking at?", jpegImages: [photo], system: quickLookPrompt, keepHistory: false)
+        lastAnswer = reply.text
+        await speech.speak(reply.text)
+      } catch {
+        await fail(error.localizedDescription)
+      }
+    }
+  }
+
+  // MARK: - Solve mode
+
+  private let solvePrompt = """
+    You are Claude, a study helper speaking through the user's smart glasses. The image is what \
+    they are looking at: a page, screen, whiteboard, or worksheet. Find every question or problem \
+    you can read in it, in any subject, and solve each one. For each: say which question it is in \
+    a few words, give the answer, then the key steps or reasoning briefly so they learn how to do \
+    it. If the user has written their own answer or working, check it instead: say whether it's \
+    right, and if it's wrong, point to the exact step where it went wrong and give the correct \
+    answer. Your reply is read aloud, so write plain spoken English: no markdown, no lists, no LaTeX; \
+    say math the way you'd speak it ("x squared plus 3"). Keep it as short as the questions allow. \
+    If text is too small, blurry, or cut off to read, say which part and ask them to move closer. \
+    If there are no questions in view, say so in one sentence. If the user's index finger is \
+    pointing at a particular question, handle only that question (the one just past the \
+    fingertip) and ignore the rest of the page.
+    """
+
+  /// Finds and answers any questions in view, with brief working, no voice prompt needed.
+  func solve() {
+    guard mode == .idle else { return }
+    mode = .solving
+    lastError = nil
+    Earcon.play(.start)
+    Task {
+      defer { if self.mode == .solving { self.mode = .idle } }
+      guard let photo = await glasses.capturePhoto(maxSide: 2000) else {
+        await fail("I couldn't get a picture from the glasses.")
+        return
+      }
+      Earcon.play(.thinking)
+      do {
+        let reply = try await claude.send(
+          text: "Answer any questions you can see.", jpegImages: [photo], system: solvePrompt,
+          keepHistory: false, effort: "medium", maxTokens: 8000)
         lastAnswer = reply.text
         await speech.speak(reply.text)
       } catch {
@@ -176,6 +235,10 @@ final class Assistant {
       return
     }
     lastHeard = text
+    if ["translate mode", "translation mode", "start translating", "translate for me"].contains(where: { lowered.contains($0) }) {
+      startTranslate()
+      return
+    }
     ask(text, frames: glasses.recentFrames(count: 2))
   }
 
@@ -212,6 +275,32 @@ final class Assistant {
       }
       self.listenNext()
     }
+  }
+
+  // MARK: - Translate mode
+
+  func startTranslate() {
+    if isLive {
+      liveTask?.cancel()
+      liveTask = nil
+      speech.stopListening()
+      speech.stopSpeaking()
+      mode = .idle
+    }
+    guard !translator.isOn else { return }
+    addLog("Translate mode on")
+    Earcon.play(.start)
+    Task {
+      await speech.speak("Translate mode on.")
+      translator.start()
+    }
+  }
+
+  func stopTranslate() {
+    guard translator.isOn else { return }
+    translator.stop()
+    Earcon.play(.stop)
+    Task { await speech.speak("Translate mode off.") }
   }
 
   // MARK: - Helpers

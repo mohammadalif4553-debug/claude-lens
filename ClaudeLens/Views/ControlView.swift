@@ -50,6 +50,14 @@ struct ControlView: View {
             .disabled(!glasses.isWatching)
 
             Button {
+              assistant.handle(.gesture(.pointHold))
+            } label: {
+              Label("Solve", systemImage: "function").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!glasses.isWatching)
+
+            Button {
               assistant.toggleLive()
             } label: {
               Label(assistant.isLive ? "End live" : "Go live", systemImage: assistant.isLive ? "phone.down" : "waveform")
@@ -57,6 +65,20 @@ struct ControlView: View {
             }
             .buttonStyle(.bordered)
             .tint(assistant.isLive ? .red : .accentColor)
+          }
+
+          Button {
+            if assistant.translator.isOn { assistant.stopTranslate() } else { assistant.startTranslate() }
+          } label: {
+            Label(assistant.translator.isOn ? "Stop translating" : "Translate (any language → English)",
+                  systemImage: "character.bubble")
+              .frame(maxWidth: .infinity)
+          }
+          .buttonStyle(.bordered)
+          .tint(assistant.translator.isOn ? .red : .accentColor)
+
+          if assistant.translator.status != .off {
+            TranslatorPanel(translator: assistant.translator)
           }
 
           if !assistant.lastHeard.isEmpty {
@@ -119,6 +141,7 @@ struct ControlView: View {
         VStack(alignment: .leading, spacing: 2) {
           Text("hand: \(glasses.debug.phase)")
           Text(String(format: "spread %.2f  pinch %.2f", glasses.debug.tipSpread, glasses.debug.pinchDistance))
+          Text(String(format: "thumb→index %.2f  along %.2f", glasses.debug.thumbToIndex, glasses.debug.thumbAlongIndex))
         }
         .font(.caption.monospaced())
         .padding(6)
@@ -160,6 +183,7 @@ struct ControlView: View {
     switch assistant.mode {
     case .idle: return "ready"
     case .lookingQuick: return "looking…"
+    case .solving: return "solving…"
     case .live(.listening): return "live: listening"
     case .live(.thinking): return "live: thinking"
     case .live(.speaking): return "live: speaking"
@@ -178,5 +202,36 @@ struct ControlView: View {
       Text(title).font(.caption).foregroundStyle(.secondary)
       Text(text)
     }
+  }
+}
+
+
+struct TranslatorPanel: View {
+  var translator: LiveTranslator
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      switch translator.status {
+      case .loadingModel(let note):
+        HStack { ProgressView(); Text(note).font(.footnote) }
+      case .failed(let message):
+        Text(message).font(.footnote).foregroundStyle(.red)
+      case .listening:
+        Text(translator.heardText.isEmpty ? "Listening…" : translator.heardText)
+          .font(.callout).foregroundStyle(.secondary)
+      case .off:
+        EmptyView()
+      }
+      ForEach(translator.lines) { line in
+        VStack(alignment: .leading, spacing: 2) {
+          Text(line.english).font(.body.weight(.medium))
+          Text("\(line.language): \(line.original)").font(.caption).foregroundStyle(.secondary)
+          Text(String(format: "%@ · %.1f s", line.engine, line.latency)).font(.caption2).foregroundStyle(.tertiary)
+        }
+      }
+    }
+    .padding()
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
   }
 }

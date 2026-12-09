@@ -48,9 +48,14 @@ actor ClaudeClient {
     text: String,
     jpegImages: [Data],
     system: String,
-    keepHistory: Bool
+    keepHistory: Bool,
+    model: String? = nil,
+    effort: String? = nil,
+    maxTokens: Int = 4000
   ) async throws -> Reply {
-    let settings = await AppSettings.snapshot()
+    let saved = await AppSettings.snapshot()
+    let settings = AppSettings.Snapshot(
+      apiKey: saved.apiKey, model: model ?? saved.model, effort: effort ?? saved.effort)
     guard !settings.apiKey.isEmpty else { throw ClientError.missingAPIKey }
 
     var content: [[String: Any]] = jpegImages.map { data in
@@ -70,7 +75,7 @@ actor ClaudeClient {
 
     var body: [String: Any] = [
       "model": settings.model,
-      "max_tokens": 4000,
+      "max_tokens": maxTokens,
       "system": system,
       "messages": messages,
       "output_config": ["effort": settings.effort],

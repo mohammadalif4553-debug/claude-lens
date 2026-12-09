@@ -59,6 +59,19 @@ struct SettingsView: View {
         }
 
         Section {
+          Picker("Claude model", selection: $settings.translationModel) {
+            ForEach(AppSettings.models, id: \.self) { Text($0) }
+          }
+          TextField("Speech model (blank = best for this iPhone)", text: $settings.whisperModel)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+        } header: {
+          Text("Translate mode")
+        } footer: {
+          Text("For the fastest offline translation, download languages in iPhone Settings → Apps → Translate → Downloaded Languages (iOS 26 or later). Languages without a download go to Claude. Glide your thumb along your index finger twice to start or stop, or say \"translate mode\" in a live session.")
+        }
+
+        Section {
           Toggle("Use glasses buttons", isOn: $settings.useGlassesButtons)
             .onChange(of: settings.useGlassesButtons) { _, on in glasses.setUseGlassesButtons(on) }
         } header: {
