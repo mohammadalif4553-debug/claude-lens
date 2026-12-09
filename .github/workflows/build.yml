@@ -8,7 +8,12 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    # GitHub's Apple-silicon Mac runners are often out of capacity; try an Intel Mac too.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -46,12 +51,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ClaudeLens-ipa
+          name: ClaudeLens-ipa-${{ matrix.runner }}
           path: ClaudeLens.ipa
           retention-days: 30
 
       - name: Publish as the "latest" release
         if: github.ref == 'refs/heads/main'
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
