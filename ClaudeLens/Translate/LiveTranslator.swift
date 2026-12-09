@@ -2,7 +2,7 @@
 import Foundation
 import NaturalLanguage
 import Observation
-import Translation
+@preconcurrency import Translation
 @preconcurrency import WhisperKit
 
 /// Live translation: listens through the glasses mic, transcribes any language on-device with
@@ -49,7 +49,6 @@ final class LiveTranslator {
   @ObservationIgnored private var queue: [String] = []
   @ObservationIgnored private var translating = false
   /// Apple translation sessions per source language (iOS 26+), created on demand.
-  @ObservationIgnored private var appleSessions: [String: AnyObject] = [:]
 
   /// Silence after which the current phrase is translated without waiting for confirmation.
   var pauseToTranslate: TimeInterval = 0.6
@@ -225,13 +224,16 @@ final class LiveTranslator {
     let target = Locale.Language(identifier: "en")
     let status = await LanguageAvailability().status(from: source, to: target)
     guard status == .installed else { return nil }
-    let session: TranslationSession
-    if let existing = appleSessions[code] as? TranslationSession {
-      session = existing
-    } else {
-      session = TranslationSession(installedSource: source, target: target)
-      appleSessions[code] = session
-    }
+    return await Self.runAppleTranslation(text, source: source, target: target)
+  }
+
+  /// Runs off the main actor with a session created here, so the non-Sendable session never
+  /// crosses an isolation boundary.
+  @available(iOS 26.0, *)
+  nonisolated private static func runAppleTranslation(
+    _ text: String, source: Locale.Language, target: Locale.Language
+  ) async -> String? {
+    let session = TranslationSession(installedSource: source, target: target)
     do {
       return try await session.translate(text).targetText
     } catch {
