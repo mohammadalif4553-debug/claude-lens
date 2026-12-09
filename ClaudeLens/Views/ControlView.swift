@@ -14,9 +14,11 @@ struct ControlView: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          Text(settings.apiKey.isEmpty
-            ? "Free mode: answers come from Apple's on-device model. Add a Claude API key in Settings for smarter answers."
-            : "Claude mode: answers come from Claude.")
+          Text(!settings.apiKey.isEmpty
+            ? "Answers come from Claude."
+            : !settings.geminiKey.isEmpty
+              ? "Free mode: answers come from Google Gemini, with Apple's on-device AI as backup."
+              : "Free offline mode: answers come from Apple's on-device AI. Add a free Gemini key in Settings for smarter answers.")
             .font(.footnote)
             .foregroundStyle(.secondary)
 

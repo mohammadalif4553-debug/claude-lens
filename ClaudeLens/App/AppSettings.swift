@@ -20,6 +20,10 @@ final class AppSettings {
   var apiKey: String {
     didSet { Keychain.save(apiKey, account: "anthropic-api-key") }
   }
+  /// Free Google Gemini key from aistudio.google.com (optional).
+  var geminiKey: String {
+    didSet { Keychain.save(geminiKey, account: "gemini-api-key") }
+  }
   var model: String {
     didSet { UserDefaults.standard.set(model, forKey: "model") }
   }
@@ -52,6 +56,7 @@ final class AppSettings {
   private init() {
     let d = UserDefaults.standard
     apiKey = Keychain.load(account: "anthropic-api-key") ?? ""
+    geminiKey = Keychain.load(account: "gemini-api-key") ?? ""
     model = d.string(forKey: "model") ?? "claude-opus-5-5"
     effort = d.string(forKey: "effort") ?? "low"
     liveFrameInterval = d.object(forKey: "liveFrameInterval") as? Double ?? 1.0
@@ -60,6 +65,13 @@ final class AppSettings {
     translationModel = d.string(forKey: "translationModel") ?? "claude-haiku-5-5"
     whisperModel = d.string(forKey: "whisperModel") ?? ""
     showGestureDebug = d.object(forKey: "showGestureDebug") as? Bool ?? true
+  }
+
+  static func keys() -> (anthropic: String, gemini: String) {
+    (
+      shared.apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
+      shared.geminiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    )
   }
 
   static func snapshot() -> Snapshot {

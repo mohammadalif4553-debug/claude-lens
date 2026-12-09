@@ -10,13 +10,23 @@ struct SettingsView: View {
     NavigationStack {
       Form {
         Section {
+          SecureField("Gemini API key", text: $settings.geminiKey)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+        } header: {
+          Text("Google Gemini key (free)")
+        } footer: {
+          Text("Free from aistudio.google.com. Used for quick look, solve and live when no Claude key is set. Google may use free-tier requests to improve its products, so don't point it at anything private.")
+        }
+
+        Section {
           SecureField("sk-ant-…", text: $settings.apiKey)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
         } header: {
           Text("Anthropic API key (optional)")
         } footer: {
-          Text("Leave empty to use the free on-device model (needs Apple Intelligence). With a key, answers come from Claude. Stored in your Keychain.")
+          Text("Optional and paid. If set, Claude answers instead of Gemini. Keys are stored in your Keychain.")
         }
 
         Section("Claude") {
