@@ -1,0 +1,62 @@
+name: Build iOS app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ClaudeLens.xcodeproj \
+            -scheme ClaudeLens \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build.log | xcbeautify || (tail -200 build.log; exit 1)
+
+      - name: Package IPA for Sideloadly
+        run: ./scripts/package-ipa.sh build/Build/Products/Release-iphoneos/ClaudeLens.app ClaudeLens.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeLens-ipa
+          path: ClaudeLens.ipa
+          retention-days: 30
+
+      - name: Publish as the "latest" release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest ClaudeLens.ipa \
+            --title "Latest build" \
+            --notes "Built from ${GITHUB_SHA::7}. Install with Sideloadly (see README)." \
+            --prerelease
