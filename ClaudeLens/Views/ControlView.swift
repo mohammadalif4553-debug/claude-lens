@@ -50,6 +50,14 @@ struct ControlView: View {
             .disabled(!glasses.isWatching)
 
             Button {
+              assistant.handle(.gesture(.peaceHold))
+            } label: {
+              Label("Solve", systemImage: "function").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!glasses.isWatching)
+
+            Button {
               assistant.toggleLive()
             } label: {
               Label(assistant.isLive ? "End live" : "Go live", systemImage: assistant.isLive ? "phone.down" : "waveform")
@@ -175,6 +183,7 @@ struct ControlView: View {
     switch assistant.mode {
     case .idle: return "ready"
     case .lookingQuick: return "looking…"
+    case .solving: return "solving…"
     case .live(.listening): return "live: listening"
     case .live(.thinking): return "live: thinking"
     case .live(.speaking): return "live: speaking"

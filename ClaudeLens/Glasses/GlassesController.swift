@@ -211,7 +211,7 @@ final class GlassesController {
 
   /// Takes a full photo with the glasses camera (better than a stream frame).
   /// Falls back to the latest stream frame if the photo fails.
-  func capturePhoto() async -> Data? {
+  func capturePhoto(maxSide: CGFloat = 1280) async -> Data? {
     if let stream = camera?.stream, streamState == .streaming, pendingPhoto == nil {
       let photo: Data? = await withCheckedContinuation { c in
         pendingPhoto = c
@@ -224,7 +224,7 @@ final class GlassesController {
           self?.deliverPhoto(nil)
         }
       }
-      if let photo { return Self.downscale(photo, maxSide: 1280) }
+      if let photo { return Self.downscale(photo, maxSide: maxSide) }
     }
     return frameProcessor.latestJPEG()
   }

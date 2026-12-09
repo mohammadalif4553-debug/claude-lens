@@ -11,6 +11,8 @@ enum HandGesture: String, Sendable {
   case doubleTap
   /// Thumb glides along the side of the index finger twice while staying in contact.
   case doubleGlide
+  /// Peace sign (index and middle up and apart, other fingers curled) held for about a second.
+  case peaceHold
 }
 
 /// What the detector saw on the latest frame, for the on-screen debug readout.
@@ -53,6 +55,8 @@ struct GestureStateMachine {
     var glideStroke: Double = 0.28
     /// Both glide strokes must happen within this time.
     var glideWindow: TimeInterval = 1.8
+    /// How long the peace sign must be held.
+    var peaceHold: TimeInterval = 0.9
 
     /// sensitivity 0 = strict, 1 = loose.
     static func forSensitivity(_ s: Double) -> Thresholds {
@@ -79,6 +83,8 @@ struct GestureStateMachine {
     var thumbToIndex: Double?
     /// Where along the index finger the thumb is, 0 = base knuckle, 1 = fingertip.
     var thumbAlongIndex: Double?
+    /// True when the hand shows a peace sign on this frame.
+    var isPeace = false
   }
 
   var thresholds = Thresholds()
@@ -91,6 +97,7 @@ struct GestureStateMachine {
   private var glideAnchor: Double?
   private var glideDirection: Double = 0
   private var glideStrokes: [TimeInterval] = []
+  private var peaceSince: TimeInterval?
   private(set) var phase = "no hand"
 
   mutating func reset() {
@@ -100,6 +107,7 @@ struct GestureStateMachine {
     glideAnchor = nil
     glideDirection = 0
     glideStrokes.removeAll()
+    peaceSince = nil
     phase = "no hand"
   }
 
@@ -113,6 +121,20 @@ struct GestureStateMachine {
     if m.time < cooldownUntil {
       phase = "cooldown"
       return nil
+    }
+
+    // --- Peace sign held ---
+    if m.isPeace {
+      let since = peaceSince ?? m.time
+      peaceSince = since
+      if m.time - since >= thresholds.peaceHold {
+        fire(at: m.time)
+        return .peaceHold
+      }
+      phase = "peace"
+      return nil
+    } else {
+      peaceSince = nil
     }
 
     // --- Five-finger spread ---
@@ -245,6 +267,7 @@ final class HandGestureDetector: @unchecked Sendable {
         measurement.middleToThumb = m.middleToThumb
         measurement.thumbToIndex = m.thumbToIndex
         measurement.thumbAlongIndex = m.thumbAlongIndex
+        measurement.isPeace = m.isPeace
         info.thumbToIndex = m.thumbToIndex ?? 0
         info.thumbAlongIndex = m.thumbAlongIndex ?? 0
         info.handFound = true
@@ -275,6 +298,7 @@ final class HandGestureDetector: @unchecked Sendable {
     let middleToThumb: Double?
     let thumbToIndex: Double?
     let thumbAlongIndex: Double?
+    let isPeace: Bool
   }
 
   private func measure(_ hand: VNHumanHandPoseObservation, width: Double, height: Double) -> HandMetrics? {
@@ -317,9 +341,27 @@ final class HandGestureDetector: @unchecked Sendable {
         thumbAlong = along
       }
     }
+    // Peace sign: index and middle extended and apart, ring and little curled.
+    var isPeace = false
+    if let w = pt(.wrist) {
+      func extended(_ tip: VNHumanHandPoseObservation.JointName, _ pip: VNHumanHandPoseObservation.JointName) -> Bool? {
+        guard let t = pt(tip), let p = pt(pip) else { return nil }
+        return dist(t, w) > dist(p, w) * 1.25
+      }
+      func curled(_ tip: VNHumanHandPoseObservation.JointName, _ pip: VNHumanHandPoseObservation.JointName) -> Bool? {
+        guard let t = pt(tip), let p = pt(pip) else { return nil }
+        return dist(t, w) < dist(p, w) * 1.05
+      }
+      if extended(.indexTip, .indexPIP) == true, extended(.middleTip, .middlePIP) == true,
+        curled(.ringTip, .ringPIP) ?? true, curled(.littleTip, .littlePIP) ?? true,
+        let i = pt(.indexTip), let m = pt(.middleTip), dist(i, m) / palmLength > 0.3
+      {
+        isPeace = true
+      }
+    }
     return HandMetrics(
       spread: spread, pinch: pinch, middleToThumb: middleToThumb,
-      thumbToIndex: thumbToIndex, thumbAlongIndex: thumbAlong)
+      thumbToIndex: thumbToIndex, thumbAlongIndex: thumbAlong, isPeace: isPeace)
   }
 
   /// Distance from `p` to a polyline and the normalized arc-length position (0...1) of the
