@@ -50,7 +50,7 @@ struct ControlView: View {
             .disabled(!glasses.isWatching)
 
             Button {
-              assistant.handle(.gesture(.peaceHold))
+              assistant.handle(.gesture(.pointHold))
             } label: {
               Label("Solve", systemImage: "function").frame(maxWidth: .infinity)
             }

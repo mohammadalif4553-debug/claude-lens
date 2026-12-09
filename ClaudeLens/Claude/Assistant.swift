@@ -86,9 +86,9 @@ final class Assistant {
       }
       addLog("Live session toggle (\(Self.name(trigger)))")
       toggleLive()
-    case .gesture(.peaceHold):
+    case .gesture(.pointHold):
       if translator.isOn { return }
-      addLog("Solve (peace sign)")
+      addLog("Solve (pointing)")
       solve()
     case .gesture(.doubleGlide):
       addLog("Translate toggle (thumb glide)")
@@ -101,7 +101,7 @@ final class Assistant {
     case .gesture(.spread): return "spread"
     case .gesture(.doubleTap): return "double tap"
     case .gesture(.doubleGlide): return "thumb glide"
-    case .gesture(.peaceHold): return "peace sign"
+    case .gesture(.pointHold): return "pointing"
     case .captureButton(let p): return "capture button \(p)"
     case .touchpadTap: return "touchpad"
     }
@@ -143,7 +143,9 @@ final class Assistant {
     answer. Your reply is read aloud, so write plain spoken English: no markdown, no lists, no LaTeX; \
     say math the way you'd speak it ("x squared plus 3"). Keep it as short as the questions allow. \
     If text is too small, blurry, or cut off to read, say which part and ask them to move closer. \
-    If there are no questions in view, say so in one sentence.
+    If there are no questions in view, say so in one sentence. If the user's index finger is \
+    pointing at a particular question, handle only that question (the one just past the \
+    fingertip) and ignore the rest of the page.
     """
 
   /// Finds and answers any questions in view, with brief working, no voice prompt needed.

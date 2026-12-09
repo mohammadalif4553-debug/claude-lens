@@ -11,8 +11,8 @@ enum HandGesture: String, Sendable {
   case doubleTap
   /// Thumb glides along the side of the index finger twice while staying in contact.
   case doubleGlide
-  /// Peace sign (index and middle up and apart, other fingers curled) held for about a second.
-  case peaceHold
+  /// Index finger pointing (other fingers curled) and held still for about a second.
+  case pointHold
 }
 
 /// What the detector saw on the latest frame, for the on-screen debug readout.
@@ -55,8 +55,10 @@ struct GestureStateMachine {
     var glideStroke: Double = 0.28
     /// Both glide strokes must happen within this time.
     var glideWindow: TimeInterval = 1.8
-    /// How long the peace sign must be held.
-    var peaceHold: TimeInterval = 0.9
+    /// How long the point must be held.
+    var pointHold: TimeInterval = 1.0
+    /// How far (palm lengths) the fingertip may drift while holding the point.
+    var pointDrift: Double = 0.45
 
     /// sensitivity 0 = strict, 1 = loose.
     static func forSensitivity(_ s: Double) -> Thresholds {
@@ -83,8 +85,10 @@ struct GestureStateMachine {
     var thumbToIndex: Double?
     /// Where along the index finger the thumb is, 0 = base knuckle, 1 = fingertip.
     var thumbAlongIndex: Double?
-    /// True when the hand shows a peace sign on this frame.
-    var isPeace = false
+    /// True when only the index finger is extended on this frame.
+    var isPoint = false
+    /// Index fingertip position in palm-length units (for the hold-still check).
+    var indexTip: CGPoint?
   }
 
   var thresholds = Thresholds()
@@ -97,7 +101,8 @@ struct GestureStateMachine {
   private var glideAnchor: Double?
   private var glideDirection: Double = 0
   private var glideStrokes: [TimeInterval] = []
-  private var peaceSince: TimeInterval?
+  private var pointSince: TimeInterval?
+  private var pointAnchor: CGPoint?
   private(set) var phase = "no hand"
 
   mutating func reset() {
@@ -107,7 +112,8 @@ struct GestureStateMachine {
     glideAnchor = nil
     glideDirection = 0
     glideStrokes.removeAll()
-    peaceSince = nil
+    pointSince = nil
+    pointAnchor = nil
     phase = "no hand"
   }
 
@@ -123,18 +129,25 @@ struct GestureStateMachine {
       return nil
     }
 
-    // --- Peace sign held ---
-    if m.isPeace {
-      let since = peaceSince ?? m.time
-      peaceSince = since
-      if m.time - since >= thresholds.peaceHold {
-        fire(at: m.time)
-        return .peaceHold
+    // --- Index finger pointing, held still ---
+    if m.isPoint, let tip = m.indexTip {
+      if let anchor = pointAnchor, hypot(tip.x - anchor.x, tip.y - anchor.y) > thresholds.pointDrift {
+        // Moved too much: start the hold over from here.
+        pointSince = m.time
+        pointAnchor = tip
       }
-      phase = "peace"
+      let since = pointSince ?? m.time
+      pointSince = since
+      if pointAnchor == nil { pointAnchor = tip }
+      if m.time - since >= thresholds.pointHold {
+        fire(at: m.time)
+        return .pointHold
+      }
+      phase = String(format: "pointing %.1fs", m.time - since)
       return nil
     } else {
-      peaceSince = nil
+      pointSince = nil
+      pointAnchor = nil
     }
 
     // --- Five-finger spread ---
@@ -267,7 +280,8 @@ final class HandGestureDetector: @unchecked Sendable {
         measurement.middleToThumb = m.middleToThumb
         measurement.thumbToIndex = m.thumbToIndex
         measurement.thumbAlongIndex = m.thumbAlongIndex
-        measurement.isPeace = m.isPeace
+        measurement.isPoint = m.isPoint
+        measurement.indexTip = m.indexTip
         info.thumbToIndex = m.thumbToIndex ?? 0
         info.thumbAlongIndex = m.thumbAlongIndex ?? 0
         info.handFound = true
@@ -298,7 +312,8 @@ final class HandGestureDetector: @unchecked Sendable {
     let middleToThumb: Double?
     let thumbToIndex: Double?
     let thumbAlongIndex: Double?
-    let isPeace: Bool
+    let isPoint: Bool
+    let indexTip: CGPoint?
   }
 
   private func measure(_ hand: VNHumanHandPoseObservation, width: Double, height: Double) -> HandMetrics? {
@@ -341,8 +356,9 @@ final class HandGestureDetector: @unchecked Sendable {
         thumbAlong = along
       }
     }
-    // Peace sign: index and middle extended and apart, ring and little curled.
-    var isPeace = false
+    // Pointing: index extended; middle, ring and little curled.
+    var isPoint = false
+    var indexTipScaled: CGPoint?
     if let w = pt(.wrist) {
       func extended(_ tip: VNHumanHandPoseObservation.JointName, _ pip: VNHumanHandPoseObservation.JointName) -> Bool? {
         guard let t = pt(tip), let p = pt(pip) else { return nil }
@@ -352,16 +368,19 @@ final class HandGestureDetector: @unchecked Sendable {
         guard let t = pt(tip), let p = pt(pip) else { return nil }
         return dist(t, w) < dist(p, w) * 1.05
       }
-      if extended(.indexTip, .indexPIP) == true, extended(.middleTip, .middlePIP) == true,
+      // Middle must be confidently curled (so a peace sign or open hand never counts);
+      // ring and little are often hidden behind the fist, so unknown is fine.
+      if extended(.indexTip, .indexPIP) == true, curled(.middleTip, .middlePIP) == true,
         curled(.ringTip, .ringPIP) ?? true, curled(.littleTip, .littlePIP) ?? true,
-        let i = pt(.indexTip), let m = pt(.middleTip), dist(i, m) / palmLength > 0.3
+        let i = pt(.indexTip)
       {
-        isPeace = true
+        isPoint = true
+        indexTipScaled = CGPoint(x: i.x / palmLength, y: i.y / palmLength)
       }
     }
     return HandMetrics(
       spread: spread, pinch: pinch, middleToThumb: middleToThumb,
-      thumbToIndex: thumbToIndex, thumbAlongIndex: thumbAlong, isPeace: isPeace)
+      thumbToIndex: thumbToIndex, thumbAlongIndex: thumbAlong, isPoint: isPoint, indexTip: indexTipScaled)
   }
 
   /// Distance from `p` to a polyline and the normalized arc-length position (0...1) of the

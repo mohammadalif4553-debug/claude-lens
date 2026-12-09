@@ -14,7 +14,7 @@ struct ConnectView: View {
       VStack(alignment: .leading, spacing: 14) {
         Label("Spread all five fingers in front of the glasses to ask Claude what you're looking at.", systemImage: "hand.raised")
         Label("Tap your thumb and index finger together twice to start or stop a live voice session.", systemImage: "hand.tap")
-        Label("Hold up a peace sign for a second to have Claude answer any questions in front of you.", systemImage: "hand.point.up.left")
+        Label("Point at a question with your index finger for a second and Claude answers it, or checks your answer.", systemImage: "hand.point.up.left")
         Label("Turn on Developer Mode for your glasses in the Meta AI app first.", systemImage: "wrench.and.screwdriver")
       }
       .font(.callout)
