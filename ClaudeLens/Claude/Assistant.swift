@@ -138,7 +138,9 @@ final class Assistant {
     they are looking at: a page, screen, whiteboard, or worksheet. Find every question or problem \
     you can read in it, in any subject, and solve each one. For each: say which question it is in \
     a few words, give the answer, then the key steps or reasoning briefly so they learn how to do \
-    it. Your reply is read aloud, so write plain spoken English: no markdown, no lists, no LaTeX; \
+    it. If the user has written their own answer or working, check it instead: say whether it's \
+    right, and if it's wrong, point to the exact step where it went wrong and give the correct \
+    answer. Your reply is read aloud, so write plain spoken English: no markdown, no lists, no LaTeX; \
     say math the way you'd speak it ("x squared plus 3"). Keep it as short as the questions allow. \
     If text is too small, blurry, or cut off to read, say which part and ask them to move closer. \
     If there are no questions in view, say so in one sentence.
