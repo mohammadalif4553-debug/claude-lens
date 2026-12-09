@@ -85,6 +85,9 @@ final class Assistant {
       }
       addLog("Live session toggle (\(Self.name(trigger)))")
       toggleLive()
+    case .gesture(.doubleGlide):
+      addLog("Translate toggle (thumb glide)")
+      if translator.isOn { stopTranslate() } else { startTranslate() }
     }
   }
 
@@ -92,6 +95,7 @@ final class Assistant {
     switch t {
     case .gesture(.spread): return "spread"
     case .gesture(.doubleTap): return "double tap"
+    case .gesture(.doubleGlide): return "thumb glide"
     case .captureButton(let p): return "capture button \(p)"
     case .touchpadTap: return "touchpad"
     }

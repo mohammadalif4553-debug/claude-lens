@@ -9,6 +9,8 @@ enum HandGesture: String, Sendable {
   case spread
   /// Thumb taps the index finger twice in quick succession (other fingers apart).
   case doubleTap
+  /// Thumb glides along the side of the index finger twice while staying in contact.
+  case doubleGlide
 }
 
 /// What the detector saw on the latest frame, for the on-screen debug readout.
@@ -16,6 +18,8 @@ struct HandDebugInfo: Sendable {
   var handFound = false
   var tipSpread: Double = 0
   var pinchDistance: Double = 0
+  var thumbToIndex: Double = 0
+  var thumbAlongIndex: Double = 0
   var phase = "no hand"
 }
 
@@ -43,6 +47,12 @@ struct GestureStateMachine {
     var maxTapDuration: TimeInterval = 0.6
     /// Quiet time after any gesture fires.
     var cooldown: TimeInterval = 1.5
+    /// Thumb tip within this distance (palm lengths) of the index finger counts as touching it.
+    var glideContact: Double = 0.2
+    /// Movement along the index finger (0 = knuckle, 1 = tip) that counts as one glide stroke.
+    var glideStroke: Double = 0.28
+    /// Both glide strokes must happen within this time.
+    var glideWindow: TimeInterval = 1.8
 
     /// sensitivity 0 = strict, 1 = loose.
     static func forSensitivity(_ s: Double) -> Thresholds {
@@ -53,6 +63,8 @@ struct GestureStateMachine {
       t.pinchClose += 0.08 * k
       t.spreadWindow += 0.4 * k
       t.doubleTapGap += 0.3 * k
+      t.glideContact += 0.08 * k
+      t.glideStroke -= 0.1 * k
       return t
     }
   }
@@ -63,6 +75,10 @@ struct GestureStateMachine {
     var tipSpread: Double?
     var pinch: Double?
     var middleToThumb: Double?
+    /// Thumb tip distance to the index finger (any point along it), palm lengths.
+    var thumbToIndex: Double?
+    /// Where along the index finger the thumb is, 0 = base knuckle, 1 = fingertip.
+    var thumbAlongIndex: Double?
   }
 
   var thresholds = Thresholds()
@@ -71,12 +87,19 @@ struct GestureStateMachine {
   private var pinchStart: TimeInterval?
   private var lastTapEnd: TimeInterval?
   private var cooldownUntil: TimeInterval = 0
+  // Glide tracking
+  private var glideAnchor: Double?
+  private var glideDirection: Double = 0
+  private var glideStrokes: [TimeInterval] = []
   private(set) var phase = "no hand"
 
   mutating func reset() {
     lastClosedTime = nil
     pinchStart = nil
     lastTapEnd = nil
+    glideAnchor = nil
+    glideDirection = 0
+    glideStrokes.removeAll()
     phase = "no hand"
   }
 
@@ -107,6 +130,38 @@ struct GestureStateMachine {
       lastClosedTime = nil
     }
 
+    // --- Thumb glide along the index finger ---
+    let inContact = (m.thumbToIndex ?? 1) < thresholds.glideContact
+    if inContact, let along = m.thumbAlongIndex {
+      if let anchor = glideAnchor {
+        let delta = along - anchor
+        if abs(delta) >= thresholds.glideStroke {
+          let dir: Double = delta > 0 ? 1 : -1
+          glideStrokes.append(m.time)
+          glideStrokes.removeAll { m.time - $0 > thresholds.glideWindow }
+          glideDirection = dir
+          glideAnchor = along
+          pinchStart = nil  // a glide is not a tap
+          if glideStrokes.count >= 2 {
+            fire(at: m.time)
+            return .doubleGlide
+          }
+          phase = "glide 1"
+        } else if glideDirection != 0, (along - anchor) * glideDirection < 0 {
+          // Moving back the other way: restart the stroke from the turning point.
+        } else if glideDirection != 0 {
+          // Still moving the same way: keep the anchor at the furthest point.
+          glideAnchor = glideDirection > 0 ? max(anchor, along) : min(anchor, along)
+        }
+      } else {
+        glideAnchor = along
+      }
+    } else if !inContact {
+      glideAnchor = nil
+      glideDirection = 0
+    }
+    if let last = glideStrokes.last, m.time - last > thresholds.glideWindow { glideStrokes.removeAll() }
+
     // --- Thumb-index double tap ---
     if let pinch = m.pinch {
       let othersApart = (m.middleToThumb ?? 0) > thresholds.othersApart
@@ -115,7 +170,9 @@ struct GestureStateMachine {
           pinchStart = m.time
         }
         phase = "pinch"
-      } else if pinch > thresholds.pinchOpen, let start = pinchStart {
+      } else if pinch > thresholds.pinchOpen, (m.thumbToIndex ?? pinch) > thresholds.pinchOpen * 0.7,
+        let start = pinchStart
+      {
         pinchStart = nil
         let duration = m.time - start
         if duration <= thresholds.maxTapDuration {
@@ -186,6 +243,10 @@ final class HandGestureDetector: @unchecked Sendable {
         measurement.tipSpread = m.spread
         measurement.pinch = m.pinch
         measurement.middleToThumb = m.middleToThumb
+        measurement.thumbToIndex = m.thumbToIndex
+        measurement.thumbAlongIndex = m.thumbAlongIndex
+        info.thumbToIndex = m.thumbToIndex ?? 0
+        info.thumbAlongIndex = m.thumbAlongIndex ?? 0
         info.handFound = true
         info.tipSpread = m.spread
         info.pinchDistance = m.pinch ?? 0
@@ -212,6 +273,8 @@ final class HandGestureDetector: @unchecked Sendable {
     let spread: Double
     let pinch: Double?
     let middleToThumb: Double?
+    let thumbToIndex: Double?
+    let thumbAlongIndex: Double?
   }
 
   private func measure(_ hand: VNHumanHandPoseObservation, width: Double, height: Double) -> HandMetrics? {
@@ -243,6 +306,47 @@ final class HandGestureDetector: @unchecked Sendable {
       pinch = dist(t, i) / palmLength
       if let m = pt(.middleTip) { middleToThumb = dist(t, m) / palmLength }
     }
-    return HandMetrics(spread: spread, pinch: pinch, middleToThumb: middleToThumb)
+    // Thumb position relative to the index finger, as a polyline knuckle -> tip.
+    var thumbToIndex: Double?
+    var thumbAlong: Double?
+    if let t = pt(.thumbTip) {
+      let chain = [pt(.indexMCP), pt(.indexPIP), pt(.indexDIP), pt(.indexTip)].compactMap { $0 }
+      if chain.count >= 3 {
+        let (d, along) = Self.project(t, onto: chain)
+        thumbToIndex = d / palmLength
+        thumbAlong = along
+      }
+    }
+    return HandMetrics(
+      spread: spread, pinch: pinch, middleToThumb: middleToThumb,
+      thumbToIndex: thumbToIndex, thumbAlongIndex: thumbAlong)
+  }
+
+  /// Distance from `p` to a polyline and the normalized arc-length position (0...1) of the
+  /// closest point.
+  static func project(_ p: CGPoint, onto chain: [CGPoint]) -> (Double, Double) {
+    var lengths: [Double] = []
+    for i in 0..<(chain.count - 1) {
+      lengths.append(hypot(chain[i + 1].x - chain[i].x, chain[i + 1].y - chain[i].y))
+    }
+    let total = max(lengths.reduce(0, +), 0.0001)
+    var best = Double.greatestFiniteMagnitude
+    var bestAlong = 0.0
+    var walked = 0.0
+    for i in 0..<(chain.count - 1) {
+      let a = chain[i], b = chain[i + 1]
+      let abx = b.x - a.x, aby = b.y - a.y
+      let len2 = max(abx * abx + aby * aby, 0.0001)
+      let u = min(1, max(0, ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2))
+      let cx = a.x + u * abx, cy = a.y + u * aby
+      let d = hypot(p.x - cx, p.y - cy)
+      if d < best {
+        best = d
+        bestAlong = (walked + u * lengths[i]) / total
+      }
+      walked += lengths[i]
+    }
+    return (best, bestAlong)
+  }
   }
 }

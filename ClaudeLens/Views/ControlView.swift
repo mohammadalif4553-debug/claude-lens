@@ -133,6 +133,7 @@ struct ControlView: View {
         VStack(alignment: .leading, spacing: 2) {
           Text("hand: \(glasses.debug.phase)")
           Text(String(format: "spread %.2f  pinch %.2f", glasses.debug.tipSpread, glasses.debug.pinchDistance))
+          Text(String(format: "thumb→index %.2f  along %.2f", glasses.debug.thumbToIndex, glasses.debug.thumbAlongIndex))
         }
         .font(.caption.monospaced())
         .padding(6)
