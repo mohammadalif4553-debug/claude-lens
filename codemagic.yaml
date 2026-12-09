@@ -1,0 +1,34 @@
+# Backup cloud build on Codemagic (500 free Mac minutes/month for personal accounts).
+workflows:
+  ios-unsigned:
+    name: Claude Lens unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    triggering:
+      events: [push]
+      branch_patterns:
+        - pattern: '*'
+    scripts:
+      - name: Generate Xcode project
+        script: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+      - name: Build (unsigned)
+        script: |
+          set -o pipefail
+          xcodebuild \
+            -project ClaudeLens.xcodeproj \
+            -scheme ClaudeLens \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee build.log | tail -100
+      - name: Package IPA for Sideloadly
+        script: ./scripts/package-ipa.sh build/Build/Products/Release-iphoneos/ClaudeLens.app ClaudeLens.ipa
+    artifacts:
+      - ClaudeLens.ipa
+      - build.log
