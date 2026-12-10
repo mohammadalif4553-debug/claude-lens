@@ -37,11 +37,12 @@ targets:
           MetaAppID: $(META_APP_ID)
           ClientToken: $(CLIENT_TOKEN)
           TeamID: $(DEVELOPMENT_TEAM)
-        UIBackgroundModes: [audio, bluetooth-central, bluetooth-peripheral, processing]
+        # Bluetooth Classic camera transport: works with a free Apple ID, which can't sign the
+        # Hotspot (glasses Wi-Fi) entitlement the Wi-Fi transport needs.
+        UIBackgroundModes: [audio, bluetooth-central, bluetooth-peripheral, external-accessory, processing]
+        UISupportedExternalAccessoryProtocols: [com.meta.ar.wearable]
         NSBluetoothAlwaysUsageDescription: Needed to connect to your Meta AI glasses.
         NSBluetoothPeripheralUsageDescription: Needed to connect to your Meta AI glasses.
-        NSLocalNetworkUsageDescription: Lets your phone connect to your glasses over Wi-Fi for the camera feed.
-        NSBonjourServices: [_bonjour._tcp]
         NSMicrophoneUsageDescription: Lets you talk to Claude through your glasses' microphone.
         NSSpeechRecognitionUsageDescription: Turns what you say during a live session into text for Claude.
         NSCameraUsageDescription: Not used for the glasses; required by the glasses SDK.
@@ -60,7 +61,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.claudelens.app
         TARGETED_DEVICE_FAMILY: "1"
-        META_APP_ID: ""
+        META_APP_ID: "0"
         CLIENT_TOKEN: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
